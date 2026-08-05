@@ -1,0 +1,455 @@
+{
+  "info": {
+    "name": "Fuel Route Optimizer - API Collection",
+    "description": "Postman collection for the Fuel Route Optimizer Django app and the external APIs it uses (Nominatim geocoding, OSRM routing, OpenStreetMap tiles).\n\nSetup:\n1. The app runs in Docker: from the repo root run `docker compose up -d --build`. The web container runs `migrate -> loaddata -> backfill_locations -> collectstatic -> gunicorn` on boot, so the API is available at http://localhost:8000 shortly after.\n2. The {base_url} variable defaults to http://localhost:8000. Override it if your server runs elsewhere.\n3. External APIs are public and free; no keys required. Nominatim requires a meaningful User-Agent header (already set below) and rate-limits to 1 request/second.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8000",
+      "type": "string"
+    },
+    {
+      "key": "start_location",
+      "value": "New York, NY",
+      "type": "string"
+    },
+    {
+      "key": "finish_location",
+      "value": "Los Angeles, CA",
+      "type": "string"
+    },
+    {
+      "key": "initial_fuel",
+      "value": "full",
+      "type": "string",
+      "description": "full (500 mi range) | half (250 mi) | empty (0 mi, must refuel at start)"
+    }
+  ],
+  "item": [
+    {
+      "name": "Internal API (Django)",
+      "item": [
+        {
+          "name": "1. List fuel stations",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/stations/?state=CO&has_coords=true&limit=10",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "stations"
+              ],
+              "query": [
+                {
+                  "key": "state",
+                  "value": "CO",
+                  "description": "Optional. 2-letter state code filter (e.g. TX, CA, CO)."
+                },
+                {
+                  "key": "has_coords",
+                  "value": "true",
+                  "description": "Optional. Only return stations with coordinates when 'true'."
+                },
+                {
+                  "key": "limit",
+                  "value": "10",
+                  "description": "Optional. Cap the number of results returned."
+                }
+              ]
+            },
+            "description": "Lists all fuel stations from the imported fuel_prices.csv dataset with optional filtering. Used by the map and station list."
+          },
+          "response": []
+        },
+        {
+          "name": "2. Location autocomplete",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/location/suggest/?q=Denver",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "location",
+                "suggest"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "Denver",
+                  "description": "Required (min 3 chars). Partial place name to search (proxied to Nominatim)."
+                }
+              ]
+            },
+            "description": "Returns location suggestions (label, lat, lng) for the search boxes. Proxies Nominatim's /search endpoint restricted to the US."
+          },
+          "response": []
+        },
+        {
+          "name": "3. Calculate route + fuel stops",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"start_location\": \"{{start_location}}\",\n  \"finish_location\": \"{{finish_location}}\",\n  \"forced_station_ids\": [],\n  \"initial_fuel\": \"{{initial_fuel}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/route/calculate/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "route",
+                "calculate"
+              ]
+            },
+            "description": "Calculates the driving route and the optimal (minimum-cost) fuel stop plan.\n\nBody fields:\n- start_location / finish_location: place names (geocoded via Nominatim, with a lenient state-centroid fallback so unknown US locations never fail).\n- forced_station_ids: optional list of opis_ids the user explicitly picked from the suggestions panel; the DP guarantees they appear as stops.\n- initial_fuel: optional. 'full' (500 mi range) | 'half' (250 mi) | 'empty' (0 mi). An empty tank returns a normal response with a feasibility warning (and empty fuel_stops) instead of a hard error, so the UI can still render the map.\n\nResponse includes: total_distance, total_cost, total_gallons, duration_seconds, warnings, route_geometry, fuel_stops, and suggestions (nearby pumps with detour metrics plus nearest_lat/nearest_lng for drawing the detour on the map)."
+          },
+          "response": []
+        },
+        {
+          "name": "4. Calculate route (exact map coords)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"start_location\": \"Camas Creek Trail, Flathead County\",\n  \"start_lat\": 48.55,\n  \"start_lng\": -114.35,\n  \"finish_location\": \"Somewhere, CO\",\n  \"finish_lat\": 39.5,\n  \"finish_lng\": -104.9,\n  \"forced_station_ids\": [],\n  \"initial_fuel\": \"full\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/route/calculate/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "route",
+                "calculate"
+              ]
+            },
+            "description": "Same as request 3, but passes exact lat/lng picked from the map so the backend skips geocoding entirely. No 'approximate coordinates' warning appears, and any two coordinates in the US produce a route. Supports the same optional initial_fuel and forced_station_ids fields."
+          },
+          "response": []
+        },
+        {
+          "name": "5. Calculate route with forced pump",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"start_location\": \"Chicago, IL\",\n  \"finish_location\": \"Denver, CO\",\n  \"forced_station_ids\": [9995],\n  \"initial_fuel\": \"full\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/route/calculate/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "route",
+                "calculate"
+              ]
+            },
+            "description": "Same as request 3, but forces opis_id 9995 (LOVES TRAVEL STOP #411, Clive, IA) to appear in the plan. The DP runs the optimal plan first, then inserts the forced station at its mile marker."
+          },
+          "response": []
+        },
+        {
+          "name": "6. Calculate route (empty tank)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"start_location\": \"New York, NY\",\n  \"finish_location\": \"Chicago, IL\",\n  \"forced_station_ids\": [],\n  \"initial_fuel\": \"empty\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/route/calculate/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "route",
+                "calculate"
+              ]
+            },
+            "description": "Starts with an empty tank (initial_fuel='empty', 0 mi range). No pump is reachable from the exact start point, so the response returns empty fuel_stops plus a feasibility warning (e.g. 'Trip distance exceeds initial range') instead of a hard error - the frontend still renders the route on the map."
+          },
+          "response": []
+        },
+        {
+          "name": "7. Calculate route (impossible / cross-ocean)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"start_location\": \"Paris\",\n  \"start_lat\": 48.85,\n  \"start_lng\": 2.35,\n  \"finish_location\": \"New York\",\n  \"finish_lat\": 40.71,\n  \"finish_lng\": -74.00,\n  \"forced_station_ids\": [],\n  \"initial_fuel\": \"full\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/route/calculate/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "route",
+                "calculate"
+              ]
+            },
+            "description": "Example of an impossible trip (Europe to North America across the Atlantic). Returns HTTP 422 with a clear reason in the 'error' field instead of a generic 500. The same applies to North America <-> South America (blocked by the Darien Gap). Try it with any cross-ocean coordinate pair."
+          },
+          "response": []
+        },
+        {
+          "name": "8. Route history",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/route/history/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "route",
+                "history"
+              ]
+            },
+            "description": "Returns the 50 most recent route requests (with their fuel stops), for the history listing."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "External APIs",
+      "item": [
+        {
+          "name": "Nominatim - forward geocode",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "User-Agent",
+                "value": "FuelRouteAPI/1.0",
+                "description": "Nominatim's usage policy requires a descriptive User-Agent."
+              }
+            ],
+            "url": {
+              "raw": "https://nominatim.openstreetmap.org/search?q=Denver%2C%20CO&format=json&limit=5&countrycodes=us&addressdetails=1",
+              "protocol": "https",
+              "host": [
+                "nominatim",
+                "openstreetmap",
+                "org"
+              ],
+              "path": [
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "Denver, CO",
+                  "description": "Free-form query (address, city, POI)."
+                },
+                {
+                  "key": "format",
+                  "value": "json"
+                },
+                {
+                  "key": "limit",
+                  "value": "5"
+                },
+                {
+                  "key": "countrycodes",
+                  "value": "us",
+                  "description": "Restrict results to the US (what the app sends)."
+                },
+                {
+                  "key": "addressdetails",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "The geocoding service used by the app to turn place names into coordinates (GeocodingService.geocode). Rate limit: 1 request/second; usage policy requires a descriptive User-Agent."
+          },
+          "response": []
+        },
+        {
+          "name": "Nominatim - reverse geocode",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "User-Agent",
+                "value": "FuelRouteAPI/1.0"
+              }
+            ],
+            "url": {
+              "raw": "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=48.55&lon=-114.35",
+              "protocol": "https",
+              "host": [
+                "nominatim",
+                "openstreetmap",
+                "org"
+              ],
+              "path": [
+                "reverse"
+              ],
+              "query": [
+                {
+                  "key": "format",
+                  "value": "jsonv2"
+                },
+                {
+                  "key": "lat",
+                  "value": "48.55"
+                },
+                {
+                  "key": "lon",
+                  "value": "-114.35"
+                }
+              ]
+            },
+            "description": "Used by the frontend to turn a map-clicked point into a human label like 'Camas Creek Trail, Flathead County'."
+          },
+          "response": []
+        },
+        {
+          "name": "OSRM - driving route",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://router.project-osrm.org/route/v1/driving/-74.006,40.713;-118.243,34.054?overview=full&geometries=geojson&steps=true",
+              "protocol": "https",
+              "host": [
+                "router",
+                "project-osrm",
+                "org"
+              ],
+              "path": [
+                "route",
+                "v1",
+                "driving",
+                "-74.006,40.713;-118.243,34.054"
+              ],
+              "query": [
+                {
+                  "key": "overview",
+                  "value": "full",
+                  "description": "'full' returns the complete polyline geometry."
+                },
+                {
+                  "key": "geometries",
+                  "value": "geojson",
+                  "description": "Geometry as a GeoJSON LineString (the app's format)."
+                },
+                {
+                  "key": "steps",
+                  "value": "true"
+                }
+              ]
+            },
+            "description": "Public OSRM demo server used by RoutingService for driving routes. Coordinates are semicolon-separated 'lng,lat' pairs. The app also calls this with the fuel stops inserted as intermediate waypoints so the drawn route passes through every pump."
+          },
+          "response": []
+        },
+        {
+          "name": "OpenStreetMap - map tiles",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "User-Agent",
+                "value": "FuelRouteAPI/1.0"
+              }
+            ],
+            "url": {
+              "raw": "https://tile.openstreetmap.org/4/4/6.png",
+              "protocol": "https",
+              "host": [
+                "tile",
+                "openstreetmap",
+                "org"
+              ],
+              "path": [
+                "4",
+                "4",
+                "6.png"
+              ],
+              "description": "Example tile: /{z}/{x}/{y}.png (z=4, x=4, y=6 here)."
+            },
+            "description": "Raster map tiles rendered by Leaflet in the web UI (https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png). Provided for reference; the app fetches these client-side in the browser."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}
