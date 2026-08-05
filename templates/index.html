@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fuel Route Optimizer</title>
+    {% load static %}
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+</head>
+<body>
+    <div class="app">
+        <header class="app-header">
+            <div class="brand">
+                <span class="brand-dot"></span>
+                <span class="brand-name">FuelRoute</span>
+            </div>
+        </header>
+
+        <main class="layout">
+            <aside class="sidebar">
+                <section class="card">
+                    <div class="card-header">
+                        <h2>Route planning</h2>
+                        <span class="hint">City, state or a point on the map</span>
+                    </div>
+
+                    <form id="route-form">
+                        <div class="field">
+                            <label for="start-location">Start</label>
+                            <div class="input-row">
+                                <input type="text" id="start-location" name="start_location"
+                                       placeholder="New York, NY" autocomplete="off">
+                                <button type="button" class="clear-btn" data-target="start-location" aria-label="Clear start">Clear</button>
+                            </div>
+                            <div class="suggestions" id="start-suggestions"></div>
+                        </div>
+
+                        <div class="field">
+                            <label for="finish-location">Destination</label>
+                            <div class="input-row">
+                                <input type="text" id="finish-location" name="finish_location"
+                                       placeholder="Los Angeles, CA" autocomplete="off">
+                                <button type="button" class="clear-btn" data-target="finish-location" aria-label="Clear destination">Clear</button>
+                            </div>
+                            <div class="suggestions" id="finish-suggestions"></div>
+                        </div>
+
+                        <div class="field">
+                            <label for="initial-fuel">Initial fuel level</label>
+                            <div class="input-row">
+                                <select id="initial-fuel" name="initial_fuel">
+                                    <option value="full">Full tank (500 mi range)</option>
+                                    <option value="empty">Empty (must refuel at start)</option>
+                                    <option value="half">Half tank (250 mi range)</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="marker-actions">
+                            <button type="button" class="btn btn-ghost btn-small" id="pick-start-btn">Pick start on map</button>
+                            <button type="button" class="btn btn-ghost btn-small" id="pick-finish-btn">Pick destination on map</button>
+                            <button type="button" class="btn btn-ghost btn-small" id="swap-btn">Swap</button>
+                        </div>
+
+                        <button type="submit" id="calculate-btn" class="btn btn-primary btn-block">
+                            <span class="btn-text">Calculate route</span>
+                            <span class="btn-loading" style="display: none;">Calculating...</span>
+                        </button>
+                    </form>
+                </section>
+
+                <section class="card results-section" id="results-section" style="display: none;">
+                    <div class="card-header">
+                        <h2>Route summary</h2>
+                    </div>
+                    <div class="summary-grid" id="summary-grid">
+                        <div class="summary-item">
+                            <span class="summary-label">Distance</span>
+                            <span class="summary-value" id="total-distance">-</span>
+                        </div>
+                        <div class="summary-item">
+                            <span class="summary-label">Drive time</span>
+                            <span class="summary-value" id="total-time">-</span>
+                        </div>
+                        <div class="summary-item">
+                            <span class="summary-label">Stops</span>
+                            <span class="summary-value" id="fuel-stops-count">-</span>
+                        </div>
+                        <div class="summary-item">
+                            <span class="summary-label">Fuel cost</span>
+                            <span class="summary-value" id="total-cost">-</span>
+                        </div>
+                    </div>
+
+                    <div class="warning-box" id="warning-box" style="display: none;"></div>
+
+                    <h3>Fuel stops</h3>
+                    <div id="fuel-stops-list" class="stop-list"></div>
+
+                    <h3>Nearby pumps</h3>
+                    <p class="section-note">Pumps near the route from the available dataset. Adding one detours the trip.</p>
+                    <div id="suggestions-list" class="suggestion-list"></div>
+                </section>
+
+                <section class="card error-section" id="error-section" style="display: none;">
+                    <div class="alert" id="error-message"></div>
+                </section>
+            </aside>
+
+            <div class="map-wrap">
+                <div id="map"></div>
+                <div class="map-hint" id="map-hint">Set start or finish by picking a point on the map</div>
+                <div class="loading-overlay" id="loading-overlay" style="display: none;">
+                    <div class="spinner"></div>
+                    <div class="loading-text">Calculating route...</div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="{% static 'js/app.js' %}"></script>
+</body>
+</html>

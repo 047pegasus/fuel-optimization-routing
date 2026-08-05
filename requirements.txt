@@ -1,0 +1,10 @@
+Django==6.0.7
+djangorestframework==3.17.1
+django-redis==7.0.0
+gunicorn==26.0.0
+orjson==3.11.9
+numpy==2.5.1
+psycopg2-binary==2.9.12
+redis==8.1.0
+requests==2.34.2
+whitenoise==6.7.0
