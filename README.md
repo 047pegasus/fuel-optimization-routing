@@ -37,6 +37,8 @@ The container runs on boot:
 `migrate --noinput` → `loaddata fuel_stations` → `backfill_locations` →
 `collectstatic --noinput` → `gunicorn`.
 
+**You can import the postman collection for testing the APIs which include all APIs for the project including the /calculate endpoint for the actual fuel optimized route calculation logic.**
+
 Stop/rebuild:
 
 ```bash
